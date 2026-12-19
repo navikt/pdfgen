@@ -22,7 +22,7 @@ val testcontainersVersion = "2.0.5"
 
 // Dependency alignment
 val ktorVersion = "3.6.2"
-val jackson3Version = "3.3.0"
+val jackson3Version = "3.3.1"
 val nettyVersion = "4.2.22.Final"
 
 // Tooling
