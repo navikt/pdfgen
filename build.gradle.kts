@@ -7,7 +7,7 @@ val javaVersion = 25
 
 // PDF generation
 val pdfgenCoreVersion = "2.0.2"
-val openHtmlToPdfVersion = "1.2.6"
+val openHtmlToPdfVersion = "1.2.8"
 val verapdfVersion = "1.30.4"
 
 // Logging and metrics
