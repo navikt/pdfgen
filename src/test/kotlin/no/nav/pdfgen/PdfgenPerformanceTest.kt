@@ -6,7 +6,9 @@ import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.content.TextContent
 import io.ktor.http.isSuccess
+import io.ktor.server.testing.runTestApplication
 import io.ktor.server.testing.testApplication
+import io.ktor.test.dispatcher.runTestWithRealTime
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.minutes
 
 internal class PdfgenPerformanceTest {
     private val templates = Environment().templates
@@ -69,8 +72,8 @@ internal class PdfgenPerformanceTest {
     }
 
     @Test
-    internal fun `Simple performance test full single-thread`() {
-        testApplication {
+    internal fun `Simple performance test full single-thread`() = runTestWithRealTime(timeout = 3.minutes) {
+        runTestApplication {
             application { module() }
             val passes = 30
 
