@@ -11,7 +11,7 @@ val openHtmlToPdfVersion = "1.2.8"
 val verapdfVersion = "1.30.4"
 
 // Logging and metrics
-val logbackVersion = "1.6.8"
+val logbackVersion = "1.6.10"
 val logstashEncoderVersion = "9.0"
 val micrometerVersion = "1.18.1"
 
