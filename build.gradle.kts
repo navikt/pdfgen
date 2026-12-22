@@ -21,7 +21,7 @@ val junitJupiterVersion = "6.1.3"
 val testcontainersVersion = "2.0.5"
 
 // Dependency alignment
-val ktorVersion = "3.6.2"
+val ktorVersion = "3.6.3"
 val jackson3Version = "3.3.1"
 val nettyVersion = "4.2.22.Final"
 
