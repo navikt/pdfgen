@@ -2,13 +2,11 @@ package no.nav.pdfgen.application.api.pdf
 
 import com.fasterxml.jackson.databind.JsonNode
 import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.contentType
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveText
 import io.ktor.server.request.requirePathParameter
-import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
@@ -30,6 +28,7 @@ import no.nav.pdfgen.core.pdf.createPDFA
 import no.nav.pdfgen.logger
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import kotlin.time.TimeSource
 
 fun Route.registerGeneratePdfApi(
     env: Environment,
@@ -40,84 +39,98 @@ fun Route.registerGeneratePdfApi(
             val template = call.requirePathParameter(TEMPLATE_PARAMETER)
             val applicationName = call.requirePathParameter(APPLICATION_NAME_PARAMETER)
 
-            val pdf = withContext(Dispatchers.IO) {
+            val html = withContext(Dispatchers.IO) {
                 createHtmlFromTemplateData(
                     template = template,
                     directoryName = applicationName,
-                )?.let { document ->
-                    renderTemplatePdf(
-                        html = document,
-                        meterRegistry = meterRegistry,
-                    )
-                }
+                )
+            } ?: run {
+                call.respondText(
+                    status = HttpStatusCode.NotFound,
+                    text = ApiMessages.TEMPLATE_OR_APPLICATION_NOT_FOUND,
+                )
+                return@get
             }
-            pdf?.let {
-                call.response.header(HttpHeaders.ContentType, ContentType.Application.Pdf.toString())
-                call.respond(it)
-            } ?: call.respondText(
-                ApiMessages.TEMPLATE_OR_APPLICATION_NOT_FOUND,
-                status = HttpStatusCode.NotFound,
+
+            val pdfBytes = renderTemplatePdf(
+                html = html,
+                meterRegistry = meterRegistry,
+            )
+
+            call.respondBytes(
+                bytes = pdfBytes,
+                contentType = ContentType.Application.Pdf,
             )
         }
     }
 
     post("/{applicationName}/{template}") {
-        val startTime = System.currentTimeMillis()
         val template = call.requirePathParameter(TEMPLATE_PARAMETER)
         val applicationName = call.requirePathParameter(APPLICATION_NAME_PARAMETER)
         val jsonNode: JsonNode = call.receive()
 
-        val pdf = withContext(Dispatchers.IO) {
+        val stopwatch = TimeSource.Monotonic.markNow()
+
+        val html = withContext(Dispatchers.IO) {
             createHtml(
                 template = template,
                 directoryName = applicationName,
                 jsonPayload = jsonNode,
-            )?.let { document ->
-                renderTemplatePdf(
-                    html = document,
-                    meterRegistry = meterRegistry,
-                )
-            }
+            )
+        } ?: run {
+            call.respondText(
+                status = HttpStatusCode.NotFound,
+                text = ApiMessages.TEMPLATE_OR_APPLICATION_NOT_FOUND,
+            )
+            return@post
         }
-        pdf?.let {
-            call.response.header(HttpHeaders.ContentType, ContentType.Application.Pdf.toString())
-            call.respond(it)
-            logger.info("Done generating PDF in ${System.currentTimeMillis() - startTime}ms")
-        } ?: call.respondText(
-            ApiMessages.TEMPLATE_OR_APPLICATION_NOT_FOUND,
-            status = HttpStatusCode.NotFound,
+
+        val pdfBytes = renderTemplatePdf(
+            html = html,
+            meterRegistry = meterRegistry,
         )
+
+        call.respondBytes(
+            bytes = pdfBytes,
+            contentType = ContentType.Application.Pdf,
+        )
+
+        logger.info("Done generating PDF in ${stopwatch.elapsedNow().inWholeMilliseconds}ms")
     }
 
     post("/html/{applicationName}") {
         val applicationName = call.requirePathParameter(APPLICATION_NAME_PARAMETER)
-        val startNanos = System.nanoTime()
-        var durationMillis: Double
+        val stopwatch = TimeSource.Monotonic.markNow()
+
         try {
             val html = call.receiveText()
-            val pdf = withContext(Dispatchers.IO) {
+            val pdfBytes = withContext(Dispatchers.IO) {
                 createPDFA(html)
             }
 
-            call.response.header(HttpHeaders.ContentType, ContentType.Application.Pdf.toString())
-            call.respond(pdf)
+            call.respondBytes(
+                bytes = pdfBytes,
+                contentType = ContentType.Application.Pdf,
+            )
         } finally {
-            val durationNanos = System.nanoTime() - startNanos
+            val elapsedDuration = stopwatch.elapsedNow()
+
             recordPdfRendering(
                 meterRegistry = meterRegistry,
                 templateType = PdfRenderingMetric.TEMPLATE_TYPE_HTML_CONVERSION,
-                durationNanos = durationNanos,
+                durationNanos = elapsedDuration.inWholeNanoseconds,
             )
-            durationMillis = durationNanos / 1_000_000.0
+
+            logger.info("Generated PDF using HTML template for $applicationName in ${elapsedDuration.inWholeMilliseconds}ms")
         }
-        logger.info("Generated PDF using HTML template for $applicationName in ${durationMillis}ms")
     }
 
     post("/image/{applicationName}") {
         val applicationName = call.requirePathParameter(APPLICATION_NAME_PARAMETER)
-        val startNanos = System.nanoTime()
-        var durationMillis: Double
         var generatedPdf = false
+
+        val stopwatch = TimeSource.Monotonic.markNow()
+
         try {
             when (call.request.contentType()) {
                 ContentType.Image.JPEG,
@@ -127,21 +140,23 @@ fun Route.registerGeneratePdfApi(
                         call.receive<InputStream>().use { inputStream ->
                             ByteArrayOutputStream().use { outputStream ->
                                 try {
-                                    createPDFA(inputStream, outputStream)
-                                    call.response.header(
-                                        HttpHeaders.ContentType,
-                                        ContentType.Application.Pdf.toString(),
+                                    createPDFA(
+                                        imageStream = inputStream,
+                                        outputStream = outputStream,
                                     )
+
                                     call.respondBytes(
-                                        outputStream.toByteArray(),
                                         contentType = ContentType.Application.Pdf,
+                                        bytes = outputStream.toByteArray(),
                                     )
+
                                     generatedPdf = true
                                 } catch (e: IllegalArgumentException) {
                                     logger.error("Klarte ikke å behandle bilde for $applicationName", e)
                                     call.respondText(
-                                        "Bildet kunne ikke konverteres til PDF. Kontroller at filen er et gyldig JPEG- eller PNG-bilde.",
                                         status = HttpStatusCode.UnprocessableEntity,
+                                        text = "Bildet kunne ikke konverteres til PDF. " +
+                                            "Kontroller at filen er et gyldig JPEG- eller PNG-bilde.",
                                     )
                                 }
                             }
@@ -152,33 +167,36 @@ fun Route.registerGeneratePdfApi(
                 else -> call.respond(HttpStatusCode.UnsupportedMediaType)
             }
         } finally {
-            val durationNanos = System.nanoTime() - startNanos
+            val elapsedDuration = stopwatch.elapsedNow()
+
             recordPdfRendering(
                 meterRegistry = meterRegistry,
                 templateType = PdfRenderingMetric.TEMPLATE_TYPE_IMAGE_CONVERSION,
-                durationNanos = durationNanos,
+                durationNanos = elapsedDuration.inWholeNanoseconds,
             )
-            durationMillis = durationNanos / 1_000_000.0
-        }
 
-        if (generatedPdf) {
-            logger.info("Generated PDF using image for $applicationName in ${durationMillis}ms")
+            if (generatedPdf) {
+                logger.info("Generated PDF using image for $applicationName in ${elapsedDuration.inWholeMilliseconds}ms")
+            }
         }
     }
 }
 
-private fun renderTemplatePdf(
+private suspend fun renderTemplatePdf(
     html: String,
     meterRegistry: MeterRegistry,
 ): ByteArray {
-    val startNanos = System.nanoTime()
-    return try {
-        createPDFA(html)
-    } finally {
-        recordPdfRendering(
-            meterRegistry = meterRegistry,
-            templateType = PdfRenderingMetric.TEMPLATE_TYPE_TEMPLATE,
-            durationNanos = System.nanoTime() - startNanos,
-        )
+    val stopwatch = TimeSource.Monotonic.markNow()
+
+    return withContext(Dispatchers.IO) {
+        try {
+            createPDFA(html)
+        } finally {
+            recordPdfRendering(
+                meterRegistry = meterRegistry,
+                templateType = PdfRenderingMetric.TEMPLATE_TYPE_TEMPLATE,
+                durationNanos = stopwatch.elapsedNow().inWholeNanoseconds,
+            )
+        }
     }
 }

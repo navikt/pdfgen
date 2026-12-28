@@ -25,8 +25,8 @@ fun Routing.registerHealthApi(meterRegistry: PrometheusMeterRegistry) {
             call.respondText("I'm ready")
         } else {
             call.respondText(
-                "Please wait! I'm not ready :(",
                 status = HttpStatusCode.ServiceUnavailable,
+                text = "Please wait! I'm not ready :(",
             )
         }
     }

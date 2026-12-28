@@ -10,6 +10,8 @@ import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.isSuccess
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import no.nav.pdfgen.plugins.configureRouting
 import no.nav.pdfgen.plugins.configureStatusPages
 import org.apache.pdfbox.Loader
@@ -17,8 +19,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
-import java.nio.file.Files
-import java.nio.file.Paths
+import kotlin.io.path.Path
+import kotlin.io.path.writeBytes
 import no.nav.pdfgen.core.Environment as PDFGenCoreEnvironment
 
 internal class PdfGenITest {
@@ -95,7 +97,11 @@ internal class PdfGenITest {
                         setBody(TextContent(json, contentType = ContentType.Application.Json))
                     }
                     val bytes = response.readRawBytes()
-                    Files.write(Paths.get("build", "$applicationName-$templateName.pdf"), bytes)
+
+                    writeBytesToFile(
+                        path = "$applicationName-$templateName.pdf",
+                        bytes = bytes,
+                    )
 
                     // Assert
                     assertTrue(response.status.isSuccess())
@@ -122,7 +128,12 @@ internal class PdfGenITest {
                 // Assert
                 assertTrue(response.status.isSuccess())
                 assertTrue(bytes.isNotEmpty())
-                Files.write(Paths.get("build", "html.pdf"), bytes)
+
+                writeBytesToFile(
+                    path = "html.pdf",
+                    bytes = bytes,
+                )
+
                 Loader.loadPDF(bytes).use { document ->
                     assertTrue(document.pages.count > 0)
                 }
@@ -172,7 +183,12 @@ internal class PdfGenITest {
                     assertTrue(response.status.isSuccess())
                     assertTrue(response.headers["Content-Type"]?.contains("application/pdf") == true)
                     assertTrue(bytes.isNotEmpty())
-                    Files.write(Paths.get("build", outputFile), bytes)
+
+                    writeBytesToFile(
+                        path = outputFile,
+                        bytes = bytes,
+                    )
+
                     Loader.loadPDF(bytes).use { document ->
                         assertTrue(document.pages.count > 0)
                     }
@@ -227,4 +243,16 @@ internal class PdfGenITest {
         applicationName: String,
         templateName: String,
     ): String = getResourceOrNull("/data/$applicationName/$templateName.json") ?: "{}"
+
+    private suspend fun writeBytesToFile(
+        path: String,
+        bytes: ByteArray,
+    ) {
+        withContext(Dispatchers.IO) {
+            Path(
+                "build",
+                path,
+            ).writeBytes(bytes)
+        }
+    }
 }

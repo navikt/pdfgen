@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Test
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 internal class PdfgenPerformanceTest {
     private val templates = Environment().templates
@@ -34,7 +35,8 @@ internal class PdfgenPerformanceTest {
                     .map { it.key }
                     .forEach { (applicationName, templateName) ->
                         println("$templateName for $applicationName performs fine")
-                        val startTime = System.currentTimeMillis()
+                        val stopwatch = TimeSource.Monotonic.markNow()
+
                         withContext(context) {
                             val tasks =
                                 (1..passes)
@@ -64,7 +66,7 @@ internal class PdfgenPerformanceTest {
                             tasks.joinAll()
                         }
                         println(
-                            "Multiple-threads performance testing $templateName for $applicationName took ${System.currentTimeMillis() - startTime}ms",
+                            "Multiple-threads performance testing $templateName for $applicationName took ${stopwatch.elapsedNow().inWholeMilliseconds}ms",
                         )
                     }
             }
@@ -80,33 +82,30 @@ internal class PdfgenPerformanceTest {
             templates
                 .map { it.key }
                 .forEach { (applicationName, templateName) ->
-                    println(
-                        "$templateName for $applicationName performs fine with single-thread load",
-                    )
-                    val startTime = System.currentTimeMillis()
+                    println("$templateName for $applicationName performs fine with single-thread load")
+
+                    val stopwatch = TimeSource.Monotonic.markNow()
+
                     repeat(passes) {
                         val json = getResourceOrNull<String>(
                             "/data/$applicationName/$templateName.json",
-                        )
-                            ?: "{}"
+                        ) ?: "{}"
 
-                        val response =
-                            client
-                                .preparePost(
-                                    "/api/v1/genpdf/$applicationName/$templateName",
-                                ) {
-                                    setBody(
-                                        TextContent(
-                                            json,
-                                            contentType = ContentType.Application.Json,
-                                        ),
-                                    )
-                                }.execute()
+                        val response = client
+                            .preparePost("/api/v1/genpdf/$applicationName/$templateName") {
+                                setBody(
+                                    TextContent(
+                                        text = json,
+                                        contentType = ContentType.Application.Json,
+                                    ),
+                                )
+                            }.execute()
+
                         assertNotEquals(null, response.readRawBytes())
                         assertEquals(true, response.status.isSuccess())
                     }
                     println(
-                        "Single-thread performance testing $templateName for $applicationName took ${System.currentTimeMillis() - startTime}ms",
+                        "Single-thread performance testing $templateName for $applicationName took ${stopwatch.elapsedNow().inWholeMilliseconds}ms",
                     )
                 }
         }
