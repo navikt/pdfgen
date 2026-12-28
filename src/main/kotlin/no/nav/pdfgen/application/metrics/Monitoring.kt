@@ -13,7 +13,7 @@ import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import io.prometheus.metrics.model.registry.PrometheusRegistry
 
-fun createPrometheusMeterRegistry(): PrometheusMeterRegistry = PrometheusMeterRegistry(
+fun createPrometheusMeterRegistry() = PrometheusMeterRegistry(
     PrometheusConfig.DEFAULT,
     PrometheusRegistry(),
     Clock.SYSTEM,

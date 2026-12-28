@@ -59,9 +59,9 @@ private suspend fun ApplicationCall.respondError(
 ) {
     respond(
         TextContent(
-            message,
-            ContentType.Text.Plain.withCharset(Charsets.UTF_8),
-            status,
+            status = status,
+            contentType = ContentType.Text.Plain.withCharset(Charsets.UTF_8),
+            text = message,
         ),
     )
 }
@@ -71,8 +71,8 @@ private suspend fun ApplicationCall.respondNotFound(
     environment: Environment,
 ) {
     respondError(
-        HttpStatusCode.NotFound,
-        messageFor404(templates, request.path(), environment),
+        status = HttpStatusCode.NotFound,
+        message = messageFor404(templates, request.path(), environment),
     )
 }
 

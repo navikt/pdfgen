@@ -107,8 +107,8 @@ internal class RenderingTest {
                 }
             }
         }
-        val failures =
-            validationResults.filterNot { (_, result) -> result.isCompliant }
+
+        val failures = validationResults.filterNot { (_, result) -> result.isCompliant }
 
         assertTrue(failures.isEmpty()) {
             failures.joinToString(separator = "\n\n") { (profile, result) ->
