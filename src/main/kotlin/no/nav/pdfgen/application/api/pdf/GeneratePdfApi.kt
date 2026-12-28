@@ -120,9 +120,9 @@ fun Route.registerGeneratePdfApi(
                 templateType = PdfRenderingMetric.TEMPLATE_TYPE_HTML_CONVERSION,
                 durationNanos = elapsedDuration.inWholeNanoseconds,
             )
-
-            logger.info("Generated PDF using HTML template for $applicationName in ${elapsedDuration.inWholeMilliseconds}ms")
         }
+
+        logger.info("Generated PDF using HTML template for $applicationName in ${stopwatch.elapsedNow().inWholeMilliseconds}ms")
     }
 
     post("/image/{applicationName}") {
